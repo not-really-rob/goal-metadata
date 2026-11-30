@@ -2,6 +2,7 @@
   "name": "goal-metadata",
   "private": true,
   "scripts": {
+    "build": "node scripts/build.cjs",
     "check": "node scripts/check.cjs"
   },
   "devDependencies": {

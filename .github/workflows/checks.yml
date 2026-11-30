@@ -33,6 +33,9 @@ jobs:
       - name: Lint source and check for comments
         run: npm run check
 
+      - name: Build installation files
+        run: npm run build
+
   secrets:
     name: Secret scan
     runs-on: ubuntu-latest
