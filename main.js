@@ -13,6 +13,11 @@ const noteAssignmentTypes = {
     configuration: { property: "goal-configuration", storage: "noteConfigurations", label: "Configuration", fallback: "Vault default", title: "Set Note Goal Configuration" },
     dashboard: { property: "goal-dashboard", storage: "noteDashboards", label: "Dashboard", fallback: "Use folder default", title: "Set Note Goals Dashboard" },
 };
+const ownerInputModes = {
+    text: "Free text",
+    dropdown: "Dropdown only",
+    custom: "Dropdown or custom name",
+};
 const linkCaptions = { docs: "Documentation", jira: "Work Item", repo: "Repository" };
 const dependencyField = { key: "dependencies", label: "Dependencies", multiline: true };
 
@@ -31,6 +36,8 @@ const factoryPreferences = {
     priority: "3",
     status: "Proposed",
     owner: "Unassigned",
+    ownerInput: "text",
+    assignees: [],
     quarterMode: "current",
     fixedQuarter: "",
     headings: ["Problem", "Proposal", "Context", "What This Solves", "Concerns", "Comments from Team Members"],
@@ -64,6 +71,9 @@ function normalizePreferences(data = {}) {
         background: hex(colors?.[i]?.background, base.background),
     }));
     const priorityColors = palette(data.priorities, defaults.priorities);
+    const assignees = [...new Set(list(data.assignees, defaults.assignees))];
+    const ownerInput = Object.hasOwn(ownerInputModes, data.ownerInput) ? data.ownerInput : defaults.ownerInput;
+    const owner = text(data.owner, defaults.owner);
     return {
         ratings: Object.fromEntries(ratingTypes.map(({ key }) => [key, data.ratings?.[key] === true])),
         ratingPalettes: Object.fromEntries(ratingTypes.map(({ key }) =>
@@ -77,7 +87,9 @@ function normalizePreferences(data = {}) {
         statuses,
         priority: /^[1-5]$/.test(data.priority) ? String(data.priority) : defaults.priority,
         status: statuses.includes(data.status) ? data.status : statuses[0],
-        owner: text(data.owner, defaults.owner),
+        owner: ownerInput === "dropdown" && !assignees.includes(owner) ? defaults.owner : owner,
+        ownerInput,
+        assignees,
         quarterMode: data.quarterMode === "tbd" || (data.quarterMode === "fixed" && fixedQuarter) ? data.quarterMode : "current",
         fixedQuarter,
         headings: list(data.headings, defaults.headings),
@@ -89,10 +101,15 @@ function normalizePreferences(data = {}) {
 
 function buildProfile(preferences, id = "") {
     const priorityLabel = value => `P${value} · ${preferences.priorities[Number(value) - 1].name}`;
+    const owner = { key: "owner", label: "Owner" };
+    if (preferences.ownerInput !== "text") {
+        owner.options = [...new Set([factoryPreferences.owner, ...preferences.assignees])].map(name => [name, name]);
+        owner.allowCustom = preferences.ownerInput === "custom";
+    }
     const fields = [
         { key: "priority", label: "Priority", options: preferences.priorities.map((_, i) => [String(i + 1), priorityLabel(i + 1)]) },
         { key: "quarter", label: "Target quarter" },
-        { key: "owner", label: "Owner" },
+        owner,
         { key: "status", label: "Status", options: preferences.statuses.map(value => [value, value]) },
         ...Object.entries(preferences.linkLabels).map(([key, linkLabel]) => ({
             key, label: linkCaptions[key], linkLabel, link: true,
@@ -363,11 +380,30 @@ function makeQuarterControl(parent, field, value) {
     return () => select.value === "TBD" ? "TBD" : `${select.value} ${yearInput.value.trim()}`;
 }
 
+function makeCustomOwnerControl(parent, field, value) {
+    const group = node(parent, "div", undefined, "goal-owner-control");
+    const isListed = field.options.some(([name]) => name === value);
+    const options = [...field.options, ["", "Custom name…"]];
+    const select = makeControl(group, { ...field, options }, isListed ? value : "");
+    const custom = makeControl(group, { label: "Custom owner", required: true }, isListed ? "" : value);
+    const update = () => {
+        custom.disabled = select.value !== "";
+        custom.parentElement.hidden = custom.disabled;
+    };
+    select.addEventListener("change", () => {
+        update();
+        if (!custom.disabled) custom.focus();
+    });
+    update();
+    return () => select.value || custom.value;
+}
+
 function controlsFor(parent, selected, initial) {
     const controls = selected.map(field => {
         if (field.key === "quarter" && !field.options) {
             return [field.key, makeQuarterControl(parent, field, initial[field.key])];
         }
+        if (field.allowCustom) return [field.key, makeCustomOwnerControl(parent, field, initial[field.key])];
         const control = makeControl(parent, field, initial[field.key]);
         return [field.key, () => control.value];
     });
@@ -1210,6 +1246,8 @@ function profileDifferences(current, fallback) {
     })[preferences.quarterMode];
     const palette = ({ background, foreground }) => `background ${background}, text ${foreground}`;
     add("Default owner", current.owner, fallback.owner);
+    add("Owner input", ownerInputModes[current.ownerInput], ownerInputModes[fallback.ownerInput]);
+    add("Assignee list", current.assignees.join(", ") || "Empty", fallback.assignees.join(", ") || "Empty");
     add("Default status", current.status, fallback.status);
     add("Default priority", buildProfile(current).priorityLabel(current.priority), buildProfile(fallback).priorityLabel(fallback.priority));
     add("Default target quarter", quarter(current), quarter(fallback));
@@ -1270,7 +1308,7 @@ class GoalMetadataSettings extends PluginSettingTab {
         const heading = title => setting(title).setHeading();
         const text = (name, key, description) => setting(name, description).addText(input =>
             input.setValue(draft[key]).onChange(value => { draft[key] = value; }));
-        const lines = (name, key) => setting(name, "One item per line.").addTextArea(input => {
+        const lines = (name, key, description = "One item per line.") => setting(name, description).addTextArea(input => {
             input.inputEl.rows = 5;
             input.setValue(draft[key].join("\n")).onChange(value => {
                 draft[key] = value.split(/\r?\n/).map(clean).filter(Boolean);
@@ -1382,7 +1420,12 @@ class GoalMetadataSettings extends PluginSettingTab {
             draft.priorities.forEach((_, i) => input.addOption(String(i + 1), `P${i + 1}`));
             input.setValue(draft.priority).onChange(value => { draft.priority = value; });
         });
-        text("Default owner", "owner");
+        setting("Owner input").addDropdown(input => {
+            for (const [value, label] of Object.entries(ownerInputModes)) input.addOption(value, label);
+            input.setValue(draft.ownerInput).onChange(value => { draft.ownerInput = value; });
+        });
+        lines("Assignees", "assignees", "One name per line. Used in dropdown modes, which also include Unassigned.");
+        text("Default owner", "owner", "For Dropdown only, enter a listed assignee or Unassigned.");
         lines("Available statuses", "statuses");
         text("Default status", "status", "Enter one of the available statuses.");
         lines("Statuses that satisfy dependencies", "completeStatuses");
@@ -1464,7 +1507,11 @@ class GoalMetadataSettings extends PluginSettingTab {
         if (draft.priorities.some(priority => !clean(priority.name))) throw new Error("Name all five priorities.");
         if (Object.values(draft.linkLabels).some(label => !clean(label))) throw new Error("Enter all three link labels.");
         if (!draft.statuses.includes(clean(draft.status))) throw new Error("Choose a default status from the available statuses.");
-        if (!clean(draft.owner)) throw new Error("Enter a default owner, such as Unassigned.");
+        const owner = clean(draft.owner);
+        if (!owner) throw new Error("Enter a default owner, such as Unassigned.");
+        if (draft.ownerInput === "dropdown" && owner !== factoryPreferences.owner && !draft.assignees.includes(owner)) {
+            throw new Error("Set the default owner to a listed assignee or Unassigned.");
+        }
         const fixedQuarter = draft.fixedQuarter.trim().toUpperCase();
         if (draft.quarterMode === "fixed" && !/^Q[1-4] \d{4}$/.test(fixedQuarter)) {
             throw new Error("Enter a fixed quarter such as Q4 2027.");
