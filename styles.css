@@ -2,7 +2,6 @@
     color: var(--text-muted);
     font-size: 0.75em;
     line-height: 1.5;
-    margin: -6px 0 24px;
 }
 
 .markdown-source-view.is-live-preview .cm-content .goal-meta {
