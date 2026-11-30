@@ -71,6 +71,14 @@ Enter one dependency per line in **Edit Goal Metadata**. Use `[[Planning/Infrast
 
 Open **Settings → Goal Metadata** to change priority names and colors, link text, owner and status defaults, the target quarter, template headings, and review checklist items. Impact, Criticality, and Effort are independently optional, with their own badge colors. Each uses **1 (highest)** through **5 (lowest)** or **None**. Turn on a ranking to reveal its color controls directly below the toggle.
 
+Under **New goal defaults**, enter one name per line in **Assignees** and choose an **Owner input** mode.
+
+- **Free text** lets you type any owner name.
+- **Dropdown only** offers your assignee list and **Unassigned**. Existing goals keep their current owner even if that name is no longer on the list.
+- **Dropdown or custom name** offers the same list plus **Custom name…** for a one-off entry.
+
+These settings can differ between saved configurations. They apply when you create or edit a goal or run **Update Goal Owner**.
+
 To reuse a setup, enter a name and choose **Save as new configuration**. Then run **Set Note Goal Configuration** in any note to use it for new or edited goals. Choose **Vault default** to inherit your general settings. Save an existing strip with **Edit Goal Metadata** to apply updated labels or switch its configuration. To remove a saved configuration, select it in Settings and confirm **Delete configuration**. The confirmation lists affected notes and shows which fields, colors, labels, and other settings will change. Assigned notes fall back to the vault default and retain their existing goal text and dashboard assignments.
 
 **Set Note Goal Configuration** and **Set Note Goals Dashboard** both offer **Plugin settings only** or **Show name in note properties**. The latter writes the readable name for an explicit assignment. You can re-save an older assignment to replace its ID with the name. These plugin properties are hidden in Reading view.
