@@ -5,6 +5,10 @@
     margin: -6px 0 24px;
 }
 
+.markdown-source-view.is-live-preview .cm-content .goal-meta {
+    cursor: pointer;
+}
+
 .goal-meta-row {
     align-items: center;
     display: flex;
