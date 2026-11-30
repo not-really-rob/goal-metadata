@@ -330,11 +330,11 @@ function appendBlock(source, offset, block, newline) {
 }
 
 function insertStrip(source, goal, html, newline) {
-    const following = source.slice(goal.body);
-    const emptyLines = following.match(/^(?:[ \t]*\r?\n)*/)[0];
-    const start = goal.body + emptyLines.length;
-    const prefix = emptyLines ? "" : (goal.body === source.length && !source.endsWith("\n") ? newline.repeat(2) : newline);
-    return { start, end: start, text: prefix + html + newline + (start < source.length ? newline : "") };
+    const start = goal.body;
+    const following = source.slice(start);
+    const prefix = source[start - 1] === "\n" ? "" : newline;
+    const separator = following && !/^[ \t]*\r?\n/.test(following) ? newline : "";
+    return { start, end: start, text: prefix + html + newline + separator };
 }
 
 function node(parent, tag, text, className) {
@@ -689,8 +689,8 @@ async function getEdit(params, action, snapshot) {
         if (!values) return null;
         const level = Math.min(goal?.level ?? goalHeadings(source, all, profile)[0]?.level ?? 1, 5);
         return sectionEdit(source, goal?.end ?? source.length, [
-            "#".repeat(level) + " " + values.title, "", renderStrip(values, profile).replace(/\n/g, newline),
-            ...headings.flatMap(name => ["", "#".repeat(level + 1) + " " + name]),
+            "#".repeat(level) + " " + values.title, renderStrip(values, profile).replace(/\n/g, newline), "",
+            ...headings.map(name => "#".repeat(level + 1) + " " + name),
         ], newline);
     }
     if (!goal) throw new Error("Place the cursor in a goal section, or run Insert New Goal.");
