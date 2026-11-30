@@ -728,6 +728,9 @@ async function getEdit(params, action, snapshot) {
         return sectionEdit(source, goal.end, [...header, ...lines], newline);
     }
     const range = stripRange(source, goal);
+    if (snapshot.fromStrip && (!range || cursor < range.start || cursor > range.end)) {
+        throw new Error("Could not locate the clicked goal strip. Use Edit Goal Metadata from the goal section.");
+    }
     if (action === "insert" && range) throw new Error("This goal already has metadata. Run Edit Goal Metadata.");
     if (action !== "insert" && !range) throw new Error("This goal has no metadata. Run Insert Goal Metadata first.");
     const current = range ? parseStrip(source.slice(range.start, range.end), profile) : defaults;
@@ -753,22 +756,69 @@ async function getEdit(params, action, snapshot) {
     return range ? { ...range, text: html } : insertStrip(source, goal, html, newline);
 }
 
-async function runCommand(params, action) {
+async function runCommand(params, action, target) {
     const { app, obsidian: { MarkdownView, Notice } } = params;
     try {
-        const view = app.workspace.getActiveViewOfType(MarkdownView);
+        const view = target?.view ?? app.workspace.getActiveViewOfType(MarkdownView);
         if (!view?.file || view.getMode() !== "source") throw new Error("Open the goal note in Editing view first.");
         const { editor } = view;
         const snapshot = {
             path: view.file.path,
             source: editor.getValue(),
-            cursor: editor.posToOffset(editor.getCursor()),
+            cursor: target?.offset ?? editor.posToOffset(editor.getCursor()),
+            fromStrip: Boolean(target),
         };
         const edit = await getEdit({ ...params, profile: params.profileFor(view.file) }, action, snapshot);
         if (edit && applyEdit(params, view, snapshot, edit)) new Notice("Goal updated.");
     } catch (error) {
         new Notice(error.message, 5500);
     }
+}
+
+function watchGoalStripClicks(doc, params) {
+    const { workspace } = params.app;
+    const stripFor = event => {
+        if (event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return null;
+        const element = event.target;
+        if (!element?.closest || element.closest("a")) return null;
+        const strip = element.closest(".goal-meta");
+        return strip?.closest(".markdown-source-view.is-live-preview .cm-content") ? strip : null;
+    };
+    const stop = event => {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+    };
+    const onMouseDown = event => {
+        if (stripFor(event)) stop(event);
+    };
+    const onClick = event => {
+        const strip = stripFor(event);
+        if (!strip) return;
+        let target;
+        workspace.iterateAllLeaves(leaf => {
+            const { view } = leaf;
+            if (target || !(view instanceof params.obsidian.MarkdownView) || view.getMode() !== "source") return;
+            const cm = view.editor.cm;
+            if (cm?.contentDOM.contains(strip)) target = { leaf, view, cm };
+        });
+        if (!target) return;
+        stop(event);
+        try {
+            const offset = target.cm.posAtDOM(strip);
+            if (workspace.getActiveViewOfType(params.obsidian.MarkdownView) !== target.view) {
+                workspace.setActiveLeaf(target.leaf, { focus: false });
+            }
+            void runCommand(params, "edit", { view: target.view, offset });
+        } catch {
+            new params.obsidian.Notice("Could not locate the clicked goal strip. Use Edit Goal Metadata from the goal section.");
+        }
+    };
+    doc.addEventListener("mousedown", onMouseDown, true);
+    doc.addEventListener("click", onClick, true);
+    return () => {
+        doc.removeEventListener("mousedown", onMouseDown, true);
+        doc.removeEventListener("click", onClick, true);
+    };
 }
 
 const dashboardViewType = "goal-metadata-dashboard";
@@ -891,7 +941,7 @@ class GoalMetadataPlugin extends Plugin {
         const data = await this.loadData();
         this.data = data ?? {};
         this.styles = new Map();
-        this.assignmentPropertyWatchers = new Map();
+        this.documentCleanups = new Map();
         const workspace = this.app.workspace;
         this.attachStyles(workspace.containerEl.ownerDocument);
         workspace.iterateAllLeaves(leaf => this.attachStyles(leaf.containerEl.ownerDocument));
@@ -899,14 +949,14 @@ class GoalMetadataPlugin extends Plugin {
         this.registerEvent(workspace.on("window-close", (_, win) => {
             this.styles.get(win.document)?.remove();
             this.styles.delete(win.document);
-            this.assignmentPropertyWatchers.get(win.document)?.();
-            this.assignmentPropertyWatchers.delete(win.document);
+            this.documentCleanups.get(win.document)?.();
+            this.documentCleanups.delete(win.document);
         }));
         this.register(() => {
             for (const style of this.styles.values()) style.remove();
             this.styles.clear();
-            for (const stop of this.assignmentPropertyWatchers.values()) stop();
-            this.assignmentPropertyWatchers.clear();
+            for (const stop of this.documentCleanups.values()) stop();
+            this.documentCleanups.clear();
         });
         this.registerEvent(this.app.vault.on("rename", (file, oldPath) =>
             this.remapNoteAssignments(oldPath, file.path)));
@@ -921,7 +971,7 @@ class GoalMetadataPlugin extends Plugin {
             this.addCommand({
                 id: action === "newGoal" ? "new-goal" : action,
                 name,
-                callback: () => runCommand({ app: this.app, obsidian, profileFor: file => this.profileFor(file), getDashboards: () => this.dashboards }, action),
+                callback: () => runCommand(this.commandParams(), action),
             });
         }
 
@@ -1144,10 +1194,19 @@ class GoalMetadataPlugin extends Plugin {
         return this.pendingSave;
     }
 
+    commandParams() {
+        return { app: this.app, obsidian, profileFor: file => this.profileFor(file), getDashboards: () => this.dashboards };
+    }
+
     attachStyles(doc) {
         if (this.styles.has(doc)) return;
         this.styles.set(doc, node(doc.head, "style"));
-        this.assignmentPropertyWatchers.set(doc, watchAssignmentProperties(doc));
+        const stopWatchingProperties = watchAssignmentProperties(doc);
+        const stopWatchingClicks = watchGoalStripClicks(doc, this.commandParams());
+        this.documentCleanups.set(doc, () => {
+            stopWatchingProperties();
+            stopWatchingClicks();
+        });
         this.updateStyles();
     }
 

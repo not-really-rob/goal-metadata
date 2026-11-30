@@ -39,7 +39,7 @@ Your vault/
 1. Open a Markdown note in Editing view.
 2. Open the command palette (**⌘P** on macOS, **Ctrl+P** on Windows or Linux) and run **Goal Metadata: Insert New Goal**. If the goal heading already exists, put the cursor in that section and run **Insert Goal Metadata**.
 3. Fill in the fields and save. The target defaults to the current calendar quarter and year unless you’ve configured a different default. Choose **TBD** for an unscheduled goal.
-4. Switch to Reading view to see the strip. Run **Edit Goal Metadata** to update it later, or use a field-specific command such as **Update Goal Quarter**.
+4. Click the rendered strip in Live Preview to reopen the editor. You can also run **Edit Goal Metadata** or a field-specific command such as **Update Goal Quarter**.
 
 ![Two example goals in Obsidian Reading view, with priority and rating badges, links, and a dependency](docs/screenshots/goal-strip.jpg)
 
