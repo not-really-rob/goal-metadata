@@ -95,6 +95,8 @@ To uninstall, disable **Goal Metadata** and remove its plugin folder. Goal strip
 
 Repository write access is by invitation. Changes to the default branch go through pull requests.
 
+Pull requests run code, whitespace, comment, and secret checks. To run the source checks locally, use Node.js 24, run `npm ci`, then run `npm run check`.
+
 ## License
 
 [MIT](LICENSE).
