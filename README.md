@@ -4,7 +4,7 @@ Plan and track goals inside Obsidian. Add a compact strip under any goal heading
 
 ## Install
 
-Requires **Obsidian Desktop 1.15.1 or later**. The plugin includes its own commands, views, and styling, with no QuickAdd or Dataview dependency.
+Requires **Obsidian Desktop 1.15.1 or later**.
 
 ### From Obsidian’s Community plugins
 
@@ -93,7 +93,7 @@ To uninstall, disable **Goal Metadata** and remove its plugin folder. Goal strip
 
 ## Contributing
 
-Repository write access is by invitation. Changes to the default branch go through pull requests and maintainer review.
+Repository write access is by invitation. Changes to the default branch go through pull requests.
 
 ## License
 
