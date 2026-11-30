@@ -253,7 +253,7 @@ function readHeadings(source) {
     let fence = null;
     let comment = false;
     let frontmatter = /^\uFEFF?---\s*(?:\r?\n|$)/.test(source);
-    for (const line of source.split(/(?<=\n)/)) {
+    for (const line of source.match(/[^\n]*\n|[^\n]+$/g) ?? []) {
         const start = offset;
         offset += line.length;
         const text = line.replace(/\r?\n$/, "");
@@ -525,7 +525,7 @@ async function dashboard({ app, container, dashboards, selection, profile, profi
         const options = [...new Set(rows.map(row => row.meta[key]).filter(Boolean))].sort()
             .map(value => [value, key === "priority" && profiles.size ? `P${value}`
                 : field.options?.find(option => option[0] === value)?.[1] ?? value]);
-        return { ...field, options: [["", "All"], ...options] };
+        return { key, label: field.label, options: [["", "All"], ...options] };
     }), selection.filters ?? {});
     const blockage = makeControl(filters, { label: "Blocked", options: [["", "All"], ["yes", "Blocked"], ["no", "Not blocked"]] },
         selection.filters?.blocked ?? "");
@@ -615,7 +615,7 @@ function promptFields({ app, obsidian: { Modal } }, title, selected, initial, va
                         message.textContent = error.message;
                     }
                 });
-                grid.querySelector("input, textarea, select")?.focus();
+                if (!app.isMobile) grid.querySelector("input, textarea, select")?.focus();
             }
 
             onClose() {
